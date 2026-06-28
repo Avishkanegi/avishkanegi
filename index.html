@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Newton's Laws Physics Simulation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { margin-bottom: 5px; color: #4af; }
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1000px;
+            width: 100%;
+        }
+        canvas {
+            background-color: #111;
+            border: 2px solid #4af;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(68, 170, 255, 0.2);
+        }
+        .controls {
+            flex: 1;
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        label { font-weight: bold; color: #ccc; }
+        input[type="range"] { width: 100%; }
+        .law-card {
+            background: #333;
+            padding: 10px;
+            border-left: 4px solid #4af;
+            font-size: 0.9em;
+            border-radius: 4px;
+        }
+        .stats {
+            font-family: monospace;
+            background: #000;
+            padding: 10px;
+            border-radius: 4px;
+            color: #0f0;
+        }
+        button {
+            background: #4af;
+            color: #fff;
+            border: none;
+            padding: 10px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { background: #39d; }
+    </style>
+</head>
+<body>
+
+    <h1>Newton's Laws Simulation</h1>
+    <p>Hold <strong>Spacebar</strong> to fire the thruster. Observe the laws of motion in effect.</p>
+
+    <div class="container">
+        <canvas id="simCanvas" width="600" height="400"></canvas>
+
+        <div class="controls">
+            <div class="stats">
+                <div>Force (F): <span id="statForce">0</span> N</div>
+                <div>Mass (m): <span id="statMass">10</span> kg</div>
+                <div>Accel (a): <span id="statAccel">0.00</span> m/s²</div>
+                <div>Velocity (v): <span id="statVel">0.00</span> m/s</div>
+            </div>
+
+            <div class="control-group">
+                <label for="massSlider">Probe Mass (m): <span id="massVal">10</span> kg</label>
+                <input type="range" id="massSlider" min="5" max="50" value="10">
+            </div>
+
+            <div class="control-group">
+                <label for="forceSlider">Thruster Force (F): <span id="forceVal">50</span> N</label>
+                <input type="range" id="forceSlider" min="10" max="100" value="50">
+            </div>
+
+            <button id="resetBtn">Reset Simulation</button>
+
+            <div class="law-card">
+                <strong>1st Law:</strong> No friction! Release Spacebar, and the probe maintains constant velocity forever.
+            </div>
+            <div class="law-card">
+                <strong>2nd Law:</strong> $F = ma$. Increase the mass, and notice how much slower the velocity climbs for the same force.
+            </div>
+            <div class="law-card">
+                <strong>3rd Law:</strong> Action & Reaction. Firing the thruster forces exhaust particles backward, propelling the ship forward.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const massSlider = document.getElementById('massSlider');
+        const forceSlider = document.getElementById('forceSlider');
+        const massVal = document.getElementById('massVal');
+        const forceVal = document.getElementById('forceVal');
+        const resetBtn = document.getElementById('resetBtn');
+
+        const statForce = document.getElementById('statForce');
+        const statMass = document.getElementById('statMass');
+        const statAccel = document.getElementById('statAccel');
+        const statVel = document.getElementById('statVel');
+
+        // Simulation State
+        let probe = {
+            x: 150,
+            y: 200,
+            vx: 0,
+            radius: 20,
+            mass: parseInt(massSlider.value),
+            color: '#4af'
+        };
+
+        let particles = [];
+        let isThrusting = false;
+        let appliedForce = parseInt(forceSlider.value);
+
+        // Input Listeners
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') isThrusting = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') isThrusting = false;
+        });
+
+        massSlider.addEventListener('input', (e) => {
+            probe.mass = parseInt(e.target.value);
+            massVal.textContent = probe.mass;
+        });
+
+        forceSlider.addEventListener('input', (e) => {
+            appliedForce = parseInt(e.target.value);
+            forceVal.textContent = appliedForce;
+        });
+
+        resetBtn.addEventListener('click', () => {
+            probe.x = 150;
+            probe.vx = 0;
+            particles = [];
+            isThrusting = false;
+        });
+
+        // Particle Class for 3rd Law Action/Reaction
+        class ExhaustParticle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                // Generate random spread backward
+                this.vx = -4 - Math.random() * 4;
+                this.vy = (Math.random() - 0.5) * 3;
+                this.alpha = 1;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= 0.04; // Fade away
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = '#f50';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // Main Simulation Loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Calculate Acceleration (2nd Law: a = F / m)
+            let currentForce = isThrusting ? appliedForce : 0;
+            // Scaling physics units down slightly for screen aesthetics
+            let acceleration = (currentForce / probe.mass) * 0.05; 
+
+            // 2. Update Physics
+            if (isThrusting) {
+                probe.vx += acceleration;
+                // 3rd Law Effect: Generate exhaust moving backward
+                if (Math.random() > 0.3) {
+                    particles.push(new ExhaustParticle(probe.x - probe.radius, probe.y));
+                }
+            }
+
+            // 1st Law Effect: If force is 0, vx doesn't change (no friction)
+            probe.x += probe.vx;
+
+            // Screen Wrap-around (so it doesn't get lost forever)
+            if (probe.x - probe.radius > canvas.width) {
+                probe.x = -probe.radius;
+            }
+
+            // 3. Update & Draw Exhaust Particles (Action/Reaction)
+            particles = particles.filter(p => p.alpha > 0);
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+
+            // 4. Draw Probe
+            ctx.fillStyle = probe.color;
+            ctx.beginPath();
+            ctx.arc(probe.x, probe.y, probe.radius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw a tiny thruster nozzle on the back
+            ctx.fillStyle = '#777';
+            ctx.fillRect(probe.x - probe.radius - 5, probe.y - 6, 6, 12);
+
+            // 5. Update Real-time Dashboard Stats
+            statForce.textContent = currentForce;
+            statMass.textContent = probe.mass;
+            statAccel.textContent = (currentForce / probe.mass).toFixed(2);
+            statVel.textContent = (probe.vx * 10).toFixed(2); // scaled up for data visibility
+
+            requestAnimationFrame(animate);
+        }
+
+        // Start the loop
+        animate();
+    </script>
+</body>
+</html>
